@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Triolet & Tabletop Score Keeper</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            felt: {
+              50: '#FAF8F5',
+              100: '#F3EFE8',
+              200: '#E5DDD0',
+              300: '#D2C4B0',
+              800: '#2D2A26',
+              900: '#1E1C19',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom subtle tabletop texture and utility refinements */
+    body {
+      background-color: #FAF8F5;
+      color: #1E1C19;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Hide number input arrows for cleaner touch UI */
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type=number] {
+      -moz-appearance: textfield;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-amber-200 selection:text-amber-950">
+
+  <!-- Toast Notification Banner (Non-blocking alternative to alert) -->
+  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 translate-y-3">
+    <div id="toast-message" class="bg-felt-900 text-white text-sm font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2">
+      <span>Saved</span>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal (Non-blocking alternative to confirm) -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-felt-200">
+      <h3 id="confirm-title" class="text-lg font-bold text-felt-900">Confirm Action</h3>
+      <p id="confirm-body" class="text-sm text-stone-600 mt-2">Are you sure you want to continue?</p>
+      <div class="mt-6 flex items-center justify-end gap-3">
+        <button id="confirm-cancel" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-stone-700 bg-felt-100 hover:bg-felt-200 transition">
+          Cancel
+        </button>
+        <button id="confirm-accept" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 transition shadow-sm">
+          Confirm
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Inline Edit Round Score Modal -->
+  <div id="edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-felt-200">
+      <div class="flex items-center justify-between">
+        <h3 id="edit-modal-title" class="text-lg font-bold text-felt-900">Edit Score</h3>
+        <button id="edit-modal-close" class="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-felt-100">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p id="edit-modal-subtitle" class="text-sm text-stone-500 mt-1">Round 1 • Player</p>
+      
+      <div class="mt-4">
+        <div class="flex items-center gap-2">
+          <button type="button" id="edit-toggle-sign" class="px-3.5 py-3 rounded-xl bg-felt-100 hover:bg-felt-200 font-mono font-bold text-stone-700 text-lg transition" title="Toggle positive/negative">
+            +/−
+          </button>
+          <input id="edit-score-input" type="number" inputmode="numeric" class="w-full text-center font-mono text-2xl font-bold py-2.5 px-3 rounded-xl border-2 border-felt-300 focus:border-amber-500 focus:outline-none bg-felt-50" />
+        </div>
+        <!-- Quick adjustment buttons inside edit modal -->
+        <div class="grid grid-cols-4 gap-2 mt-3">
+          <button type="button" data-edit-delta="-5" class="py-2 rounded-lg bg-rose-50 text-rose-700 font-mono font-semibold text-xs hover:bg-rose-100">-5</button>
+          <button type="button" data-edit-delta="-1" class="py-2 rounded-lg bg-rose-50 text-rose-700 font-mono font-semibold text-xs hover:bg-rose-100">-1</button>
+          <button type="button" data-edit-delta="5" class="py-2 rounded-lg bg-emerald-50 text-emerald-700 font-mono font-semibold text-xs hover:bg-emerald-100">+5</button>
+          <button type="button" data-edit-delta="15" class="py-2 rounded-lg bg-amber-50 text-amber-800 font-mono font-semibold text-xs hover:bg-amber-100">+15</button>
+        </div>
+      </div>
+
+      <div class="mt-6 flex items-center justify-end gap-3">
+        <button id="edit-cancel" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-stone-700 bg-felt-100 hover:bg-felt-200 transition">
+          Cancel
+        </button>
+        <button id="edit-save" class="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 transition shadow-sm">
+          Save Score
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top App Header -->
+  <header class="bg-white border-b border-felt-200 sticky top-0 z-30">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <!-- Triolet Tile Logo -->
+        <div class="w-9 h-9 rounded-xl bg-amber-600 text-white font-mono font-bold text-lg flex items-center justify-center shadow-xs border border-amber-700">
+          15
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-felt-900 leading-tight">
+            Triolet & Tabletop
+          </h1>
+          <p id="header-subtitle" class="text-xs text-stone-500 font-medium">2–6 Player Score Keeper</p>
+        </div>
+      </div>
+
+      <!-- Header Right Action Buttons (Shown during active game) -->
+      <div id="header-game-actions" class="hidden items-center gap-2">
+        <button id="btn-header-setup" class="px-3 py-2 rounded-xl text-xs font-semibold text-stone-600 bg-felt-100 hover:bg-felt-200 transition">
+          New Game
+        </button>
+        <button id="btn-header-finish" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-felt-900 hover:bg-stone-800 transition shadow-xs">
+          End & Tally
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 w-full max-w-3xl mx-auto px-4 py-5 pb-16">
+
+    <!-- ========================================================= -->
+    <!-- VIEW 1: GAME SETUP SCREEN                                 -->
+    <!-- ========================================================= -->
+    <section id="view-setup" class="space-y-5">
+      
+      <!-- Resume Banner (Shown if an active game exists in localStorage) -->
+      <div id="resume-banner" class="hidden bg-amber-50 border border-amber-300 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-800">
+            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+            Game in Progress
+          </span>
+          <p id="resume-summary" class="text-sm font-semibold text-felt-900 mt-0.5">
+            3 Players • Round 4
+          </p>
+        </div>
+        <button id="btn-resume-game" class="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold shadow-xs transition shrink-0">
+          Resume Game →
+        </button>
+      </div>
+
+      <!-- Setup Card -->
+      <div class="bg-white rounded-2xl border border-felt-200 shadow-xs p-5 sm:p-6 space-y-6">
+        <div>
+          <h2 class="text-xl font-extrabold text-felt-900">Game Setup</h2>
+          <p class="text-sm text-stone-500 mt-0.5">Configure players and scoring mode before starting.</p>
+        </div>
+
+        <!-- Player Count Stepper -->
+        <div class="flex items-center justify-between p-4 rounded-xl bg-felt-50 border border-felt-200">
+          <div>
+            <span class="text-sm font-bold text-felt-900 block">Number of Players</span>
+            <span class="text-xs text-stone-500">Supports 2 to 6 players</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <button id="btn-player-minus" type="button" aria-label="Decrease players" class="w-11 h-11 rounded-xl bg-white border border-felt-300 text-felt-900 font-bold text-xl flex items-center justify-center hover:bg-felt-100 active:scale-95 transition disabled:opacity-40">
+              −
+            </button>
+            <span id="setup-player-count" class="font-mono text-2xl font-extrabold w-8 text-center tabular-nums">3</span>
+            <button id="btn-player-plus" type="button" aria-label="Increase players" class="w-11 h-11 rounded-xl bg-white border border-felt-300 text-felt-900 font-bold text-xl flex items-center justify-center hover:bg-felt-100 active:scale-95 transition disabled:opacity-40">
+              +
+            </button>
+          </div>
+        </div>
+
+        <!-- Triolet Mode Toggle -->
+        <div class="flex items-center justify-between p-4 rounded-xl bg-amber-50/70 border border-amber-200/80">
+          <div class="pr-3">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-bold text-felt-900">Triolet Mode</span>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900">Recommended</span>
+            </div>
+            <p class="text-xs text-stone-600 mt-1">
+              Adds quick-tap chips for <span class="font-semibold">+15 Triolet</span>, <span class="font-semibold">+50 Empty Rack</span>, and end-of-game negative tile deductions.
+            </p>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer shrink-0">
+            <input id="toggle-triolet-mode" type="checkbox" class="sr-only peer" checked />
+            <div class="w-12 h-7 bg-stone-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-amber-600"></div>
+          </label>
+        </div>
+
+        <!-- Player Names List -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="text-sm font-bold text-felt-900">Player Names</label>
+            <span class="text-xs text-stone-400">Tap to rename</span>
+          </div>
+          <div id="setup-players-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- Dynamically populated player name inputs -->
+          </div>
+        </div>
+
+        <!-- Start Button -->
+        <button id="btn-start-game" type="button" class="w-full py-3.5 px-6 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white font-bold text-base shadow-md shadow-amber-600/20 transition flex items-center justify-center gap-2">
+          <span>Start Scorekeeping</span>
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 2: ACTIVE SCOREBOARD & ROUND ENTRY                   -->
+    <!-- ========================================================= -->
+    <section id="view-game" class="hidden space-y-5">
+
+      <!-- Sticky Leaderboard Strip -->
+      <div class="sticky top-[61px] z-20 -mx-4 px-4 py-2.5 bg-felt-50/95 backdrop-blur-sm border-b border-felt-200/80">
+        <div id="leaderboard-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <!-- Dynamically populated player standing cards -->
+        </div>
+      </div>
+
+      <!-- Current Round Entry Card -->
+      <div class="bg-white rounded-2xl border border-felt-200 shadow-xs overflow-hidden">
+        <!-- Round Card Header -->
+        <div class="px-5 py-3.5 bg-felt-100/70 border-b border-felt-200 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span id="current-round-badge" class="px-2.5 py-1 rounded-lg bg-felt-900 text-white font-mono text-xs font-bold">
+              ROUND 1
+            </span>
+            <span id="mode-indicator-pill" class="text-xs font-semibold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full">
+              Triolet Rules
+            </span>
+          </div>
+          <button id="btn-clear-inputs" type="button" class="text-xs font-semibold text-stone-500 hover:text-stone-800 px-2 py-1 rounded-lg hover:bg-felt-200/60 transition">
+            Reset Inputs
+          </button>
+        </div>
+
+        <!-- Per-Player Round Score Inputs -->
+        <div id="round-inputs-container" class="divide-y divide-felt-100">
+          <!-- Dynamically populated player entry rows -->
+        </div>
+
+        <!-- Round Submission Footer -->
+        <div class="p-4 bg-felt-50 border-t border-felt-200 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <button id="btn-undo-round" type="button" disabled class="px-4 py-3 rounded-xl border border-felt-300 bg-white text-stone-700 font-semibold text-sm hover:bg-felt-100 disabled:opacity-40 disabled:pointer-events-none transition flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6"/></svg>
+            <span>Undo Last Round</span>
+          </button>
+
+          <button id="btn-add-round" type="button" class="flex-1 py-3.5 px-6 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-[0.99] text-white font-bold text-base shadow-sm transition flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+            <span id="btn-add-round-label">Add Round 1</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Round-by-Round History Table -->
+      <div class="bg-white rounded-2xl border border-felt-200 shadow-xs overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-felt-200 flex items-center justify-between">
+          <div>
+            <h3 class="text-base font-bold text-felt-900">Score Sheet</h3>
+            <p class="text-xs text-stone-500">Tap any past score to edit typos</p>
+          </div>
+          <span id="history-round-count" class="text-xs font-mono font-semibold text-stone-500 bg-felt-100 px-2.5 py-1 rounded-lg">
+            0 Rounds
+          </span>
+        </div>
+
+        <div class="overflow-x-auto max-h-[380px] relative">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-felt-50 sticky top-0 z-10 border-b border-felt-200">
+              <tr id="history-table-head">
+                <!-- Dynamically populated column headers -->
+              </tr>
+            </thead>
+            <tbody id="history-table-body" class="divide-y divide-felt-100 text-sm">
+              <!-- Dynamically populated rounds -->
+            </tbody>
+            <tfoot class="bg-felt-100/95 sticky bottom-0 z-10 border-t-2 border-felt-300 font-bold">
+              <tr id="history-table-foot">
+                <!-- Dynamically populated totals -->
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <!-- Bottom End Game Action -->
+      <div class="pt-2">
+        <button id="btn-bottom-finish" type="button" class="w-full py-3.5 px-5 rounded-2xl bg-felt-900 hover:bg-stone-800 text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
+          <span>🏆</span>
+          <span>End Game & View Final Tally</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 3: END GAME & FINAL RESULTS PODIUM                   -->
+    <!-- ========================================================= -->
+    <section id="view-results" class="hidden space-y-6">
+      <div class="bg-white rounded-3xl border border-felt-200 shadow-sm overflow-hidden">
+        <!-- Celebratory Header -->
+        <div class="bg-gradient-to-br from-amber-500 via-amber-600 to-orange-600 px-6 py-8 text-center text-white">
+          <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-white/20 backdrop-blur-xs text-3xl mb-3 shadow-inner">
+            🏆
+          </div>
+          <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Final Tally</h2>
+          <p id="results-subtitle" class="text-amber-100 text-sm font-medium mt-1">
+            Completed in 0 rounds
+          </p>
+        </div>
+
+        <!-- Podium / Standings List -->
+        <div class="p-5 sm:p-6 space-y-4">
+          <div id="podium-list" class="space-y-3">
+            <!-- Dynamically populated final rankings -->
+          </div>
+
+          <!-- Game Highlights Grid -->
+          <div class="grid grid-cols-2 gap-3 pt-2">
+            <div class="p-4 rounded-2xl bg-felt-50 border border-felt-200">
+              <span class="text-xs font-semibold text-stone-500 uppercase tracking-wider block">Highest Single Round</span>
+              <span id="stat-best-round" class="font-mono text-xl font-extrabold text-felt-900 mt-1 block">—</span>
+              <span id="stat-best-round-player" class="text-xs text-stone-600 mt-0.5 block">—</span>
+            </div>
+            <div class="p-4 rounded-2xl bg-felt-50 border border-felt-200">
+              <span class="text-xs font-semibold text-stone-500 uppercase tracking-wider block">Total Rounds Played</span>
+              <span id="stat-total-rounds" class="font-mono text-xl font-extrabold text-felt-900 mt-1 block">0</span>
+              <span id="stat-game-mode" class="text-xs text-stone-600 mt-0.5 block">Triolet Mode</span>
+            </div>
+          </div>
+
+          <!-- Post-Game Actions -->
+          <div class="pt-4 space-y-3">
+            <button id="btn-play-again" type="button" class="w-full py-3.5 px-6 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-base shadow-sm transition">
+              Play Again (Same Players)
+            </button>
+            <div class="grid grid-cols-2 gap-3">
+              <button id="btn-back-to-sheet" type="button" class="py-3 px-4 rounded-xl bg-felt-100 hover:bg-felt-200 text-felt-900 font-semibold text-sm transition">
+                ← Back to Score Sheet
+              </button>
+              <button id="btn-results-new-setup" type="button" class="py-3 px-4 rounded-xl bg-felt-100 hover:bg-felt-200 text-felt-900 font-semibold text-sm transition">
+                New Setup
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    /**
+     * Triolet & Tabletop Score Keeper
+     * Single-file state-driven application with localStorage persistence.
+     */
+    (function () {
+      const STORAGE_KEY = 'triolet_tabletop_scorekeeper_v1';
+
+      // Distinct warm tabletop player badge colors
+      const PLAYER_THEMES = [
+        { name: 'Amber',   bg: 'bg-amber-100',   text: 'text-amber-900',   border: 'border-amber-300',   dot: 'bg-amber-500' },
+        { name: 'Emerald', bg: 'bg-emerald-100', text: 'text-emerald-900', border: 'border-emerald-300', dot: 'bg-emerald-500' },
+        { name: 'Sky',     bg: 'bg-sky-100',     text: 'text-sky-900',     border: 'border-sky-300',     dot: 'bg-sky-500' },
+        { name: 'Rose',    bg: 'bg-rose-100',    text: 'text-rose-900',    border: 'border-rose-300',    dot: 'bg-rose-500' },
+        { name: 'Violet',  bg: 'bg-violet-100',  text: 'text-violet-900',  border: 'border-violet-300',  dot: 'bg-violet-500' },
+        { name: 'Orange',  bg: 'bg-orange-100',  text: 'text-orange-900',  border: 'border-orange-300',  dot: 'bg-orange-500' }
+      ];
+
+      // Application State
+      let state = {
+        view: 'setup', // 'setup' | 'game' | 'results'
+        playerCount: 3,
+        trioletMode: true,
+        players: [
+          { id: 0, name: 'Player 1', colorIdx: 0 },
+          { id: 1, name: 'Player 2', colorIdx: 1 },
+          { id: 2, name: 'Player 3', colorIdx: 2 },
+          { id: 3, name: 'Player 4', colorIdx: 3 },
+          { id: 4, name: 'Player 5', colorIdx: 4 },
+          { id: 5, name: 'Player 6', colorIdx: 5 }
+        ],
+        rounds: [], // Array of arrays: rounds[roundIndex][playerIndex] = number
+        currentInputs: [0, 0, 0, 0, 0, 0], // Unsubmitted round scores
+        hasActiveGame: false
+      };
+
+      // Editing modal state
+      let editingCell = { roundIdx: null, playerIdx: null };
+      let confirmCallback = null;
+      let toastTimeout = null;
+
+      // DOM References
+      const els = {
+        viewSetup: document.getElementById('view-setup'),
+        viewGame: document.getElementById('view-game'),
+        viewResults: document.getElementById('view-results'),
+        headerSubtitle: document.getElementById('header-subtitle'),
+        headerGameActions: document.getElementById('header-game-actions'),
+        btnHeaderSetup: document.getElementById('btn-header-setup'),
+        btnHeaderFinish: document.getElementById('btn-header-finish'),
+
+        // Setup
+        resumeBanner: document.getElementById('resume-banner'),
+        resumeSummary: document.getElementById('resume-summary'),
+        btnResumeGame: document.getElementById('btn-resume-game'),
+        btnPlayerMinus: document.getElementById('btn-player-minus'),
+        btnPlayerPlus: document.getElementById('btn-player-plus'),
+        setupPlayerCount: document.getElementById('setup-player-count'),
+        toggleTrioletMode: document.getElementById('toggle-triolet-mode'),
+        setupPlayersList: document.getElementById('setup-players-list'),
+        btnStartGame: document.getElementById('btn-start-game'),
+
+        // Active Game
+        leaderboardGrid: document.getElementById('leaderboard-grid'),
+        currentRoundBadge: document.getElementById('current-round-badge'),
+        modeIndicatorPill: document.getElementById('mode-indicator-pill'),
+        btnClearInputs: document.getElementById('btn-clear-inputs'),
+        roundInputsContainer: document.getElementById('round-inputs-container'),
+        btnUndoRound: document.getElementById('btn-undo-round'),
+        btnAddRound: document.getElementById('btn-add-round'),
+        btnAddRoundLabel: document.getElementById('btn-add-round-label'),
+        historyRoundCount: document.getElementById('history-round-count'),
+        historyTableHead: document.getElementById('history-table-head'),
+        historyTableBody: document.getElementById('history-table-body'),
+        historyTableFoot: document.getElementById('history-table-foot'),
+        btnBottomFinish: document.getElementById('btn-bottom-finish'),
+
+        // Results
+        resultsSubtitle: document.getElementById('results-subtitle'),
+        podiumList: document.getElementById('podium-list'),
+        statBestRound: document.getElementById('stat-best-round'),
+        statBestRoundPlayer: document.getElementById('stat-best-round-player'),
+        statTotalRounds: document.getElementById('stat-total-rounds'),
+        statGameMode: document.getElementById('stat-game-mode'),
+        btnPlayAgain: document.getElementById('btn-play-again'),
+        btnBackToSheet: document.getElementById('btn-back-to-sheet'),
+        btnResultsNewSetup: document.getElementById('btn-results-new-setup'),
+
+        // Modals & Toast
+        toastContainer: document.getElementById('toast-container'),
+        toastMessage: document.getElementById('toast-message'),
+        confirmModal: document.getElementById('confirm-modal'),
+        confirmTitle: document.getElementById('confirm-title'),
+        confirmBody: document.getElementById('confirm-body'),
+        confirmCancel: document.getElementById('confirm-cancel'),
+        confirmAccept: document.getElementById('confirm-accept'),
+
+        editModal: document.getElementById('edit-modal'),
+        editModalTitle: document.getElementById('edit-modal-title'),
+        editModalSubtitle: document.getElementById('edit-modal-subtitle'),
+        editModalClose: document.getElementById('edit-modal-close'),
+        editToggleSign: document.getElementById('edit-toggle-sign'),
+        editScoreInput: document.getElementById('edit-score-input'),
+        editCancel: document.getElementById('edit-cancel'),
+        editSave: document.getElementById('edit-save')
+      };
+
+      // =========================================================
+      // PERSISTENCE & HELPERS
+      // =========================================================
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.warn('Could not save state to localStorage:', err);
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state = { ...state, ...parsed };
+            // Ensure playerCount stays bounded
+            state.playerCount = Math.min(6, Math.max(2, Number(state.playerCount) || 3));
+          }
+        } catch (err) {
+          console.warn('Could not load saved state:', err);
+        }
+      }
+
+      function showToast(msg) {
+        els.toastMessage.textContent = msg;
+        els.toastContainer.classList.remove('opacity-0', 'translate-y-3');
+        els.toastContainer.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          els.toastContainer.classList.add('opacity-0', 'translate-y-3');
+          els.toastContainer.classList.remove('opacity-100', 'translate-y-0');
+        }, 2200);
+      }
+
+      function showConfirm(title, body, onAccept) {
+        els.confirmTitle.textContent = title;
+        els.confirmBody.textContent = body;
+        confirmCallback = onAccept;
+        els.confirmModal.classList.remove('hidden');
+        els.confirmModal.classList.add('flex');
+      }
+
+      function closeConfirm() {
+        els.confirmModal.classList.add('hidden');
+        els.confirmModal.classList.remove('flex');
+        confirmCallback = null;
+      }
+
+      function getActivePlayers() {
+        return state.players.slice(0, state.playerCount);
+      }
+
+      function getPlayerTotals() {
+        const totals = new Array(state.playerCount).fill(0);
+        for (const round of state.rounds) {
+          for (let i = 0; i < state.playerCount; i++) {
+            totals[i] += Number(round[i]) || 0;
+          }
+        }
+        return totals;
+      }
+
+      function formatSignedScore(num) {
+        const val = Number(num) || 0;
+        if (val > 0) return `+${val}`;
+        return `${val}`;
+      }
+
+      function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+      }
+
+      // =========================================================
+      // RENDERING VIEWS
+      // =========================================================
+
+      function render() {
+        // Toggle main sections
+        els.viewSetup.classList.toggle('hidden', state.view !== 'setup');
+        els.viewGame.classList.toggle('hidden', state.view !== 'game');
+        els.viewResults.classList.toggle('hidden', state.view !== 'results');
+
+        // Header actions visibility
+        if (state.view === 'game') {
+          els.headerGameActions.classList.remove('hidden');
+          els.headerGameActions.classList.add('flex');
+          els.headerSubtitle.textContent = `${state.playerCount} Players • ${state.trioletMode ? 'Triolet Mode' : 'Standard Mode'}`;
+        } else {
+          els.headerGameActions.classList.add('hidden');
+          els.headerGameActions.classList.remove('flex');
+          els.headerSubtitle.textContent = '2–6 Player Score Keeper';
+        }
+
+        if (state.view === 'setup') {
+          renderSetupView();
+        } else if (state.view === 'game') {
+          renderGameView();
+        } else if (state.view === 'results') {
+          renderResultsView();
+        }
+      }
+
+      // ---------------------------------------------------------
+      // 1. SETUP VIEW RENDERER
+      // ---------------------------------------------------------
+      function renderSetupView() {
+        els.setupPlayerCount.textContent = state.playerCount;
+        els.btnPlayerMinus.disabled = state.playerCount <= 2;
+        els.btnPlayerPlus.disabled = state.playerCount >= 6;
+        els.toggleTrioletMode.checked = Boolean(state.trioletMode);
+
+        // Resume banner check
+        if (state.hasActiveGame && state.rounds.length > 0) {
+          els.resumeBanner.classList.remove('hidden');
+          els.resumeSummary.textContent = `${state.playerCount} Players • Round ${state.rounds.length + 1} (${state.rounds.length} completed)`;
+        } else {
+          els.resumeBanner.classList.add('hidden');
+        }
+
+        // Player name inputs
+        els.setupPlayersList.innerHTML = '';
+        for (let i = 0; i < state.playerCount; i++) {
+          const p = state.players[i];
+          const theme = PLAYER_THEMES[p.colorIdx % PLAYER_THEMES.length];
+          const initial = (p.name.trim()[0] || `P${i + 1}`).toUpperCase();
+
+          const wrapper = document.createElement('div');
+          wrapper.className = 'flex items-center gap-2.5 p-2.5 rounded-xl border border-felt-200 bg-felt-50/70 focus-within:border-amber-500 focus-within:bg-white transition';
+          wrapper.innerHTML = `
+            <span class="w-9 h-9 rounded-lg ${theme.bg} ${theme.text} ${theme.border} border font-bold text-sm flex items-center justify-center shrink-0">
+              ${escapeHtml(initial)}
+            </span>
+            <input
+              type="text"
+              maxlength="18"
+              data-player-name-idx="${i}"
+              value="${escapeHtml(p.name)}"
+              placeholder="Player ${i + 1}"
+              class="w-full bg-transparent text-sm font-semibold text-felt-900 focus:outline-none"
+            />
+          `;
+          els.setupPlayersList.appendChild(wrapper);
+        }
+      }
+
+      // ---------------------------------------------------------
+      // 2. ACTIVE GAME VIEW RENDERER
+      // ---------------------------------------------------------
+      function renderGameView() {
+        const players = getActivePlayers();
+        const totals = getPlayerTotals();
+        const maxScore = Math.max(...totals);
+        const hasPositiveLeader = state.rounds.length > 0 && totals.some(t => t !== totals[0]);
+
+        // Grid columns adapt nicely for 2 to 6 players
+        els.leaderboardGrid.className = state.playerCount <= 2
+          ? 'grid grid-cols-2 gap-2.5'
+          : state.playerCount === 4
+          ? 'grid grid-cols-2 sm:grid-cols-4 gap-2'
+          : 'grid grid-cols-2 sm:grid-cols-3 gap-2';
+
+        els.leaderboardGrid.innerHTML = '';
+        players.forEach((p, idx) => {
+          const theme = PLAYER_THEMES[p.colorIdx % PLAYER_THEMES.length];
+          const score = totals[idx];
+          const isLeader = hasPositiveLeader && score === maxScore;
+
+          const card = document.createElement('div');
+          card.className = `px-3 py-2 rounded-xl border transition flex items-center justify-between ${
+            isLeader
+              ? 'bg-amber-50/90 border-amber-400 shadow-xs'
+              : 'bg-white border-felt-200'
+          }`;
+
+          card.innerHTML = `
+            <div class="min-w-0 pr-2">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full ${theme.dot} shrink-0"></span>
+                <span class="text-xs font-bold text-felt-900 truncate">${escapeHtml(p.name || `Player ${idx + 1}`)}</span>
+                ${isLeader ? '<span title="Current Leader" class="text-xs leading-none">👑</span>' : ''}
+              </div>
+            </div>
+            <span class="font-mono text-base sm:text-lg font-extrabold tabular-nums ${
+              score < 0 ? 'text-rose-600' : isLeader ? 'text-amber-900' : 'text-felt-900'
+            }">
+              ${score}
+            </span>
+          `;
+          els.leaderboardGrid.appendChild(card);
+        });
+
+        // Current Round Header Info
+        const nextRoundNum = state.rounds.length + 1;
+        els.currentRoundBadge.textContent = `ROUND ${nextRoundNum}`;
+        els.btnAddRoundLabel.textContent = `Add Round ${nextRoundNum}`;
+        els.modeIndicatorPill.textContent = state.trioletMode ? 'Triolet Chips Active' : 'Standard Scoring';
+        els.btnUndoRound.disabled = state.rounds.length === 0;
+
+        // Render Round Inputs per player
+        els.roundInputsContainer.innerHTML = '';
+        players.forEach((p, idx) => {
+          const theme = PLAYER_THEMES[p.colorIdx % PLAYER_THEMES.length];
+          const currentVal = state.currentInputs[idx] ?? 0;
+
+          const row = document.createElement('div');
+          row.className = 'p-4 space-y-2.5';
+
+          // Triolet vs Standard Quick Chips
+          const chipsHtml = state.trioletMode
+            ? `
+              <button type="button" data-chip-player="${idx}" data-chip-delta="15" class="px-2.5 py-1.5 rounded-lg bg-amber-100 hover:bg-amber-200 active:scale-95 text-amber-950 font-mono font-bold text-xs transition">
+                +15 Triolet
+              </button>
+              <button type="button" data-chip-player="${idx}" data-chip-delta="50" class="px-2.5 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 active:scale-95 text-emerald-950 font-mono font-bold text-xs transition">
+                +50 Empty Rack
+              </button>
+              <button type="button" data-chip-player="${idx}" data-chip-delta="5" class="px-2.5 py-1.5 rounded-lg bg-felt-100 hover:bg-felt-200 active:scale-95 text-felt-900 font-mono font-semibold text-xs transition">
+                +5
+              </button>
+              <button type="button" data-chip-player="${idx}" data-chip-delta="-5" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 font-mono font-semibold text-xs transition">
+                −5 Tiles
+              </button>
+              <button type="button" data-chip-player="${idx}" data-chip-delta="-10" class="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 font-mono font-semibold text-xs transition">
+                −10
+              </button>
+            `
+            : `
+              <button type="button" data-chip-player="${idx}" data-chip-delta="1" class="px-3 py-1.5 rounded-lg bg-felt-100 hover:bg-felt-200 active:scale-95 text-felt-900 font-mono font-semibold text-xs transition">
+                +1
+              </button>
+              <button type="button" data-chip-player="${idx}" data-chip-delta="5" class="px-3 py-1.5 rounded-lg bg-felt-100 hover:bg-felt-200 active:scale-95 text-felt-900 font-mono font-semibold text-xs transition">
+                +5
+              </button>
+              <button type="button" data-chip-player="${idx}" data-chip-delta="10" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-emerald-800 font-mono font-semibold text-xs transition">
+                +10
+              </button>
+              <button type="button" data-chip-player="${idx}" data-chip-delta="-5" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 font-mono font-semibold text-xs transition">
+                −5
+              </button>
+            `;
+
+          row.innerHTML = `
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-lg ${theme.bg} ${theme.text} ${theme.border} border font-bold text-xs flex items-center justify-center shrink-0">
+                  ${escapeHtml((p.name.trim()[0] || `P${idx + 1}`).toUpperCase())}
+                </span>
+                <div class="min-w-0">
+                  <span class="font-bold text-sm text-felt-900 block truncate">${escapeHtml(p.name || `Player ${idx + 1}`)}</span>
+                  <span class="text-[11px] text-stone-400 font-medium">Total: ${totals[idx]}</span>
+                </div>
+              </div>
+
+              <!-- Numeric Stepper + Direct Input -->
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-sign-toggle="${idx}" title="Flip +/- sign" class="h-11 px-2.5 rounded-xl bg-felt-100 hover:bg-felt-200 text-stone-700 font-mono font-bold text-xs transition">
+                  +/−
+                </button>
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  data-round-input="${idx}"
+                  value="${currentVal === 0 ? '' : currentVal}"
+                  placeholder="0"
+                  aria-label="Round points for ${escapeHtml(p.name)}"
+                  class="w-24 h-11 text-center font-mono text-lg font-extrabold rounded-xl border-2 border-felt-200 focus:border-amber-500 focus:outline-none bg-felt-50/60 focus:bg-white tabular-nums transition"
+                />
+              </div>
+            </div>
+
+            <!-- Quick Score Chips -->
+            <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+              ${chipsHtml}
+            </div>
+          `;
+          els.roundInputsContainer.appendChild(row);
+        });
+
+        // Render History Table
+        renderHistoryTable(players, totals);
+      }
+
+      function renderHistoryTable(players, totals) {
+        const count = state.rounds.length;
+        els.historyRoundCount.textContent = `${count} ${count === 1 ? 'Round' : 'Rounds'}`;
+
+        // Table Header
+        let headHtml = `<th class="py-2.5 px-3 text-xs font-bold uppercase tracking-wider text-stone-500 w-16">Rnd</th>`;
+        players.forEach((p, idx) => {
+          const theme = PLAYER_THEMES[p.colorIdx % PLAYER_THEMES.length];
+          headHtml += `
+            <th class="py-2.5 px-3 text-xs font-bold text-felt-900 text-right min-w-[76px]">
+              <div class="inline-flex items-center justify-end gap-1.5 max-w-[100px]">
+                <span class="w-2 h-2 rounded-full ${theme.dot} shrink-0"></span>
+                <span class="truncate">${escapeHtml(p.name || `P${idx + 1}`)}</span>
+              </div>
+            </th>
+          `;
+        });
+        els.historyTableHead.innerHTML = headHtml;
+
+        // Table Body
+        if (count === 0) {
+          els.historyTableBody.innerHTML = `
+            <tr>
+              <td colspan="${players.length + 1}" class="py-8 px-4 text-center text-sm text-stone-400">
+                No rounds logged yet. Enter points above and tap <strong class="text-stone-600">Add Round 1</strong>.
+              </td>
+            </tr>
+          `;
+        } else {
+          let bodyHtml = '';
+          state.rounds.forEach((roundScores, rIdx) => {
+            bodyHtml += `<tr class="hover:bg-amber-50/40 transition">`;
+            bodyHtml += `<td class="py-2.5 px-3 font-mono text-xs font-bold text-stone-400">R${rIdx + 1}</td>`;
+            players.forEach((_, pIdx) => {
+              const val = Number(roundScores[pIdx]) || 0;
+              const colorClass = val > 0 ? 'text-felt-900' : val < 0 ? 'text-rose-600' : 'text-stone-400';
+              bodyHtml += `
+                <td class="py-2 px-3 text-right">
+                  <button
+                    type="button"
+                    data-edit-round="${rIdx}"
+                    data-edit-player="${pIdx}"
+                    title="Tap to edit R${rIdx + 1} score"
+                    class="font-mono font-semibold text-sm tabular-nums px-2 py-1 rounded-lg hover:bg-amber-100/80 ${colorClass} transition"
+                  >
+                    ${val === 0 ? '0' : formatSignedScore(val)}
+                  </button>
+                </td>
+              `;
+            });
+            bodyHtml += `</tr>`;
+          });
+          els.historyTableBody.innerHTML = bodyHtml;
+        }
+
+        // Table Footer (Totals)
+        let footHtml = `<td class="py-3 px-3 text-xs uppercase tracking-wider text-stone-600">Total</td>`;
+        players.forEach((_, pIdx) => {
+          const total = totals[pIdx];
+          footHtml += `
+            <td class="py-3 px-3 text-right font-mono text-base font-extrabold tabular-nums ${
+              total < 0 ? 'text-rose-700' : 'text-felt-900'
+            }">
+              ${total}
+            </td>
+          `;
+        });
+        els.historyTableFoot.innerHTML = footHtml;
+      }
+
+      // ---------------------------------------------------------
+      // 3. FINAL RESULTS VIEW RENDERER
+      // ---------------------------------------------------------
+      function renderResultsView() {
+        const players = getActivePlayers();
+        const totals = getPlayerTotals();
+        const totalRounds = state.rounds.length;
+
+        els.resultsSubtitle.textContent = `Completed in ${totalRounds} ${totalRounds === 1 ? 'round' : 'rounds'}`;
+        els.statTotalRounds.textContent = totalRounds;
+        els.statGameMode.textContent = state.trioletMode ? 'Triolet Rules' : 'Standard Rules';
+
+        // Build ranked array
+        const ranked = players.map((p, idx) => ({
+          ...p,
+          idx,
+          total: totals[idx]
+        })).sort((a, b) => b.total - a.total);
+
+        // Find highest single-round score
+        let bestScore = -Infinity;
+        let bestPlayerName = '—';
+        let bestRoundNum = 0;
+
+        state.rounds.forEach((r, rIdx) => {
+          for (let i = 0; i < state.playerCount; i++) {
+            const val = Number(r[i]) || 0;
+            if (val > bestScore) {
+              bestScore = val;
+              bestPlayerName = players[i].name;
+              bestRoundNum = rIdx + 1;
+            }
+          }
+        });
+
+        if (totalRounds > 0 && bestScore !== -Infinity) {
+          els.statBestRound.textContent = `${formatSignedScore(bestScore)} pts`;
+          els.statBestRoundPlayer.textContent = `${bestPlayerName} (Round ${bestRoundNum})`;
+        } else {
+          els.statBestRound.textContent = '0 pts';
+          els.statBestRoundPlayer.textContent = 'No rounds recorded';
+        }
+
+        // Render podium cards with tie handling
+        els.podiumList.innerHTML = '';
+        let currentRank = 1;
+        ranked.forEach((entry, index) => {
+          if (index > 0 && entry.total < ranked[index - 1].total) {
+            currentRank = index + 1;
+          }
+
+          const theme = PLAYER_THEMES[entry.colorIdx % PLAYER_THEMES.length];
+          const medal = currentRank === 1 ? '🥇' : currentRank === 2 ? '🥈' : currentRank === 3 ? '🥉' : `#${currentRank}`;
+          const isWinner = currentRank === 1;
+
+          const card = document.createElement('div');
+          card.className = `flex items-center justify-between p-4 rounded-2xl border ${
+            isWinner
+              ? 'bg-amber-50 border-amber-400 shadow-xs'
+              : 'bg-felt-50/70 border-felt-200'
+          }`;
+
+          card.innerHTML = `
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-xl flex items-center justify-center font-extrabold text-lg shrink-0 ${
+                isWinner ? 'bg-amber-200/80 text-amber-950' : 'bg-white border border-felt-200 text-stone-600 text-sm'
+              }">
+                ${medal}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full ${theme.dot} shrink-0"></span>
+                  <span class="font-extrabold text-base text-felt-900 truncate">${escapeHtml(entry.name)}</span>
+                </div>
+                <span class="text-xs font-medium text-stone-500">
+                  ${isWinner ? 'Winner' : `${currentRank}${getOrdinalSuffix(currentRank)} Place`}
+                </span>
+              </div>
+            </div>
+            <div class="text-right pl-3">
+              <span class="font-mono text-2xl font-extrabold tabular-nums ${
+                entry.total < 0 ? 'text-rose-600' : isWinner ? 'text-amber-900' : 'text-felt-900'
+              }">
+                ${entry.total}
+              </span>
+              <span class="block text-[11px] font-semibold text-stone-400 uppercase">pts</span>
+            </div>
+          `;
+          els.podiumList.appendChild(card);
+        });
+      }
+
+      function getOrdinalSuffix(n) {
+        const s = ['th', 'st', 'nd', 'rd'];
+        const v = n % 100;
+        return s[(v - 20) % 10] || s[v] || s[0];
+      }
+
+      // =========================================================
+      // EVENT HANDLERS & INTERACTIONS
+      // =========================================================
+
+      // Setup: Player Count +/-
+      els.btnPlayerMinus.addEventListener('click', () => {
+        if (state.playerCount > 2) {
+          state.playerCount--;
+          saveState();
+          renderSetupView();
+        }
+      });
+
+      els.btnPlayerPlus.addEventListener('click', () => {
+        if (state.playerCount < 6) {
+          state.playerCount++;
+          saveState();
+          renderSetupView();
+        }
+      });
+
+      // Setup: Triolet Toggle
+      els.toggleTrioletMode.addEventListener('change', (e) => {
+        state.trioletMode = e.target.checked;
+        saveState();
+      });
+
+      // Setup: Player Name Inputs (Delegated)
+      els.setupPlayersList.addEventListener('input', (e) => {
+        const idx = e.target.getAttribute('data-player-name-idx');
+        if (idx !== null) {
+          state.players[Number(idx)].name = e.target.value;
+          saveState();
+        }
+      });
+
+      // Setup: Start New Game
+      els.btnStartGame.addEventListener('click', () => {
+        const beginFreshGame = () => {
+          // Fill blank names with defaults
+          for (let i = 0; i < state.playerCount; i++) {
+            if (!state.players[i].name.trim()) {
+              state.players[i].name = `Player ${i + 1}`;
+            }
+          }
+          state.rounds = [];
+          state.currentInputs = new Array(6).fill(0);
+          state.hasActiveGame = true;
+          state.view = 'game';
+          saveState();
+          render();
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        if (state.hasActiveGame && state.rounds.length > 0) {
+          showConfirm(
+            'Start a Brand New Game?',
+            'Starting a new game will clear your current scores and round history.',
+            beginFreshGame
+          );
+        } else {
+          beginFreshGame();
+        }
+      });
+
+      // Setup: Resume Existing Game
+      els.btnResumeGame.addEventListener('click', () => {
+        state.view = 'game';
+        saveState();
+        render();
+      });
+
+      // Active Game: Quick Score Chips & Sign Toggle (Delegated)
+      els.roundInputsContainer.addEventListener('click', (e) => {
+        const chipBtn = e.target.closest('[data-chip-player]');
+        if (chipBtn) {
+          const pIdx = Number(chipBtn.getAttribute('data-chip-player'));
+          const delta = Number(chipBtn.getAttribute('data-chip-delta'));
+          state.currentInputs[pIdx] = (Number(state.currentInputs[pIdx]) || 0) + delta;
+          saveState();
+          renderGameView();
+          return;
+        }
+
+        const signBtn = e.target.closest('[data-sign-toggle]');
+        if (signBtn) {
+          const pIdx = Number(signBtn.getAttribute('data-sign-toggle'));
+          const current = Number(state.currentInputs[pIdx]) || 0;
+          state.currentInputs[pIdx] = current === 0 ? 0 : -current;
+          saveState();
+          renderGameView();
+        }
+      });
+
+      // Active Game: Direct Number Typing
+      els.roundInputsContainer.addEventListener('input', (e) => {
+        const inputEl = e.target.closest('[data-round-input]');
+        if (inputEl) {
+          const pIdx = Number(inputEl.getAttribute('data-round-input'));
+          const raw = inputEl.value;
+          state.currentInputs[pIdx] = raw === '' || raw === '-' ? 0 : parseInt(raw, 10) || 0;
+          saveState();
+        }
+      });
+
+      // Active Game: Reset Unsubmitted Inputs
+      els.btnClearInputs.addEventListener('click', () => {
+        state.currentInputs = new Array(6).fill(0);
+        saveState();
+        renderGameView();
+        showToast('Round inputs cleared');
+      });
+
+      // Active Game: Add Round
+      els.btnAddRound.addEventListener('click', () => {
+        const roundScores = [];
+        for (let i = 0; i < state.playerCount; i++) {
+          roundScores.push(Number(state.currentInputs[i]) || 0);
+        }
+        state.rounds.push(roundScores);
+        state.currentInputs = new Array(6).fill(0);
+        state.hasActiveGame = true;
+        saveState();
+        renderGameView();
+        showToast(`Round ${state.rounds.length} added`);
+      });
+
+      // Active Game: Undo Last Round
+      els.btnUndoRound.addEventListener('click', () => {
+        if (state.rounds.length === 0) return;
+        const removedRoundNum = state.rounds.length;
+        const lastScores = state.rounds.pop();
+        // Restore popped scores into inputs so user can tweak & re-submit
+        for (let i = 0; i < state.playerCount; i++) {
+          state.currentInputs[i] = lastScores[i] || 0;
+        }
+        saveState();
+        renderGameView();
+        showToast(`Reverted Round ${removedRoundNum}`);
+      });
+
+      // History Table: Tap Score Cell to Edit Inline
+      els.historyTableBody.addEventListener('click', (e) => {
+        const cellBtn = e.target.closest('[data-edit-round]');
+        if (!cellBtn) return;
+        const rIdx = Number(cellBtn.getAttribute('data-edit-round'));
+        const pIdx = Number(cellBtn.getAttribute('data-edit-player'));
+        openEditModal(rIdx, pIdx);
+      });
+
+      function openEditModal(rIdx, pIdx) {
+        editingCell = { roundIdx: rIdx, playerIdx: pIdx };
+        const player = state.players[pIdx];
+        const currentScore = state.rounds[rIdx][pIdx] || 0;
+
+        els.editModalTitle.textContent = `Edit Round ${rIdx + 1}`;
+        els.editModalSubtitle.textContent = `Player: ${player.name}`;
+        els.editScoreInput.value = currentScore;
+
+        els.editModal.classList.remove('hidden');
+        els.editModal.classList.add('flex');
+        setTimeout(() => els.editScoreInput.focus(), 50);
+      }
+
+      function closeEditModal() {
+        els.editModal.classList.add('hidden');
+        els.editModal.classList.remove('flex');
+        editingCell = { roundIdx: null, playerIdx: null };
+      }
+
+      els.editToggleSign.addEventListener('click', () => {
+        const val = parseInt(els.editScoreInput.value, 10) || 0;
+        els.editScoreInput.value = -val;
+      });
+
+      els.editModal.addEventListener('click', (e) => {
+        const deltaBtn = e.target.closest('[data-edit-delta]');
+        if (deltaBtn) {
+          const delta = Number(deltaBtn.getAttribute('data-edit-delta'));
+          const val = parseInt(els.editScoreInput.value, 10) || 0;
+          els.editScoreInput.value = val + delta;
+        }
+      });
+
+      els.editSave.addEventListener('click', () => {
+        const { roundIdx, playerIdx } = editingCell;
+        if (roundIdx !== null && playerIdx !== null) {
+          const updatedVal = parseInt(els.editScoreInput.value, 10) || 0;
+          state.rounds[roundIdx][playerIdx] = updatedVal;
+          saveState();
+          renderGameView();
+          showToast(`Updated Round ${roundIdx + 1}`);
+        }
+        closeEditModal();
+      });
+
+      els.editCancel.addEventListener('click', closeEditModal);
+      els.editModalClose.addEventListener('click', closeEditModal);
+
+      // Header & Finish Navigation
+      els.btnHeaderSetup.addEventListener('click', () => {
+        state.view = 'setup';
+        saveState();
+        render();
+      });
+
+      function goToResults() {
+        state.view = 'results';
+        saveState();
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      els.btnHeaderFinish.addEventListener('click', goToResults);
+      els.btnBottomFinish.addEventListener('click', goToResults);
+
+      // Results Actions
+      els.btnPlayAgain.addEventListener('click', () => {
+        showConfirm(
+          'Play Again with Same Players?',
+          'This will reset all round scores to 0 and start Round 1.',
+          () => {
+            state.rounds = [];
+            state.currentInputs = new Array(6).fill(0);
+            state.hasActiveGame = true;
+            state.view = 'game';
+            saveState();
+            render();
+            showToast('New game started!');
+          }
+        );
+      });
+
+      els.btnBackToSheet.addEventListener('click', () => {
+        state.view = 'game';
+        saveState();
+        render();
+      });
+
+      els.btnResultsNewSetup.addEventListener('click', () => {
+        state.view = 'setup';
+        saveState();
+        render();
+      });
+
+      // Confirm Modal Listeners
+      els.confirmCancel.addEventListener('click', closeConfirm);
+      els.confirmAccept.addEventListener('click', () => {
+        if (typeof confirmCallback === 'function') {
+          confirmCallback();
+        }
+        closeConfirm();
+      });
+
+      // Initialize App
+      loadState();
+      render();
+    })();
+  </script>
+</body>
+</html>
